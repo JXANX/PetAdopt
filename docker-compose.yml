@@ -1,40 +1,27 @@
 services:
   db:
-    image: postgres:15
-    container_name: pet_adoption_db
+    image: postgres:17-alpine
     environment:
-      POSTGRES_USER: admin
-      POSTGRES_PASSWORD: password
-      POSTGRES_DB: pet_adoption_db
-    ports:
-      - "5434:5432"
-    volumes:
-      - postgres_data:/var/lib/postgresql/data
+      POSTGRES_USER: petadopt
+      POSTGRES_PASSWORD: petadopt
+      POSTGRES_DB: petadopt
+    ports: ["5434:5432"]
+    volumes: ["db:/var/lib/postgresql/data"]
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U admin -d pet_adoption_db"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
+      test: ["CMD-SHELL", "pg_isready -U petadopt"]
+      interval: 3s
+      retries: 10
 
   app:
     build: .
-    container_name: pet_adoption_app
-    ports:
-      - "3001:3001"
+    ports: ["3001:3001"]
     environment:
-      PORT: 3001
-      DB_HOST: db
-      DB_PORT: 5432
-      DB_USER: admin
-      DB_PASSWORD: password
-      DB_NAME: pet_adoption_db
-      JWT_SECRET: petadoptionsecret
-      CORS_ORIGIN: http://localhost:3001
+      DATABASE_URL: postgres://petadopt:petadopt@db:5432/petadopt
+      JWT_SECRET: ${JWT_SECRET:?Define JWT_SECRET en .env}
     depends_on:
-      db:
-        condition: service_healthy
-    volumes:
-      - ./uploads:/usr/src/app/uploads
+      db: { condition: service_healthy }
+    volumes: ["uploads:/app/uploads"]
 
 volumes:
-  postgres_data:
+  db:
+  uploads:

@@ -1,15 +1,19 @@
-FROM node:18-alpine
-
-WORKDIR /usr/src/app
-
+FROM node:22-alpine AS build
+WORKDIR /app
 COPY package*.json ./
+RUN npm ci
+COPY tsconfig*.json ./
+COPY src ./src
+RUN npm run build && npm prune --omit=dev
 
-RUN npm install
-
-COPY . .
-
-RUN npm run build
-
+FROM node:22-alpine
+ENV NODE_ENV=production
+WORKDIR /app
+COPY --from=build /app/node_modules ./node_modules
+COPY --from=build /app/dist ./dist
+COPY package.json ./
+COPY frontend ./frontend
+RUN mkdir uploads && chown node:node uploads
+USER node
 EXPOSE 3001
-
-CMD ["sh", "-c", "npx ts-node src/sync.ts && node dist/index.js"]
+CMD ["node", "dist/index.js"]
