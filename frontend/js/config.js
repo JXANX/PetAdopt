@@ -1,9 +1,3 @@
-const CONFIG = {
-
-    // URL de la API (para fetch)
-    API_URL: "https://pet-adoption-backend-vuyy.onrender.com/api",
-
-    // URL base del backend (para imágenes)
-    API_BASE: "https://pet-adoption-backend-vuyy.onrender.com"
-
-};
+// El servidor de la API también sirve este sitio, así que basta el mismo origen.
+// Si los separas, escribe aquí la dirección de la API, sin barra final.
+export const API_ORIGIN = '';

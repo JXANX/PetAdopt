@@ -1,12 +1,37 @@
-<!DOCTYPE html>
-<html>
-
+<!doctype html>
+<html lang="es">
 <head>
-    <meta http-equiv="refresh" content="0; url=login.html">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PetAdopt: animales que buscan casa</title>
+  <meta name="description" content="Perros, gatos y otros animales del refugio que buscan casa.">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Grandstander:wght@600;800&display=swap">
+  <link rel="stylesheet" href="/css/style.css">
+  <script type="module" src="/js/home.js"></script>
 </head>
-
 <body>
-    <p>Redirigiendo...</p>
+  <a class="skip" href="#contenido">Ir al contenido</a>
+  <header id="cabecera" class="site-header"></header>
+  <main id="contenido">
+    <section class="hero">
+      <h1 id="titular">Buscan casa</h1>
+      <p class="hero-text">Mira quién está en el refugio, conoce su carácter y pide llevártelo a casa.</p>
+      <div id="fila" class="lineup" aria-hidden="true"></div>
+    </section>
+    <section class="shelf" aria-label="Animales del refugio">
+      <div class="shelf-bar">
+        <div id="filtros" class="filters" role="group" aria-label="Filtrar por especie"></div>
+        <ul class="legend" aria-label="Qué significa el color del collar">
+          <li class="is-available">Disponible</li>
+          <li class="is-pending">En proceso</li>
+          <li class="is-adopted">Ya tiene casa</li>
+        </ul>
+      </div>
+      <div id="lista" class="pets" aria-live="polite"></div>
+    </section>
+  </main>
 </body>
-
 </html>
