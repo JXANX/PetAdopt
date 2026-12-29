@@ -1,18 +1,33 @@
-import { Request, Response, NextFunction } from 'express';
+import type { RequestHandler } from 'express';
 import jwt from 'jsonwebtoken';
+import { z } from 'zod';
+import { env } from '../config/env';
+import { forbidden, unauthorized } from '../errors';
+import type { Role } from '../models/User';
 
-export const authMiddleware = (req: Request, res: Response, next: NextFunction) => {
-    const token = req.headers['authorization']?.split(' ')[1];
-
-    if (!token) {
-        return res.status(401).json({ message: 'No token provided' });
+declare global {
+  namespace Express {
+    interface Request {
+      user: { id: number; role: Role };
     }
+  }
+}
 
-    jwt.verify(token, process.env.JWT_SECRET as string, (err: any, decoded: any) => {
-        if (err) {
-            return res.status(403).json({ message: 'Failed to authenticate token' });
-        }
-        (req as any).user = decoded;
-        next();
-    });
+const claims = z.object({ sub: z.coerce.number().int(), role: z.enum(['admin', 'user']) });
+
+export const requireAuth: RequestHandler = (req, _res, next) => {
+  const token = req.headers.authorization?.match(/^Bearer (.+)$/)?.[1];
+  if (!token) throw unauthorized('Inicia sesión para continuar.');
+  try {
+    const { sub, role } = claims.parse(jwt.verify(token, env.JWT_SECRET));
+    req.user = { id: sub, role };
+  } catch {
+    throw unauthorized('Tu sesión venció. Vuelve a entrar.');
+  }
+  next();
+};
+
+export const requireAdmin: RequestHandler = (req, _res, next) => {
+  if (req.user.role !== 'admin') throw forbidden('Solo el equipo del refugio puede hacer esto.');
+  next();
 };

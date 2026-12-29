@@ -1,41 +1,43 @@
-import { PetRepository } from '../repositories/PetRepository';
+import { conflict, notFound } from '../errors';
+import { AdoptionRequestRepository } from '../repositories/AdoptionRequestRepository';
+import { PetFilters, PetRepository } from '../repositories/PetRepository';
+import type { PetInput } from '../schemas';
 
 export class PetService {
-    private petRepository: PetRepository;
+  constructor(
+    private readonly pets = new PetRepository(),
+    private readonly requests = new AdoptionRequestRepository(),
+  ) {}
 
-    constructor() {
-        this.petRepository = new PetRepository();
+  list(filters: PetFilters) {
+    return this.pets.findAll(filters);
+  }
+
+  async get(id: number) {
+    const pet = await this.pets.findById(id);
+    if (!pet) throw notFound('No encontramos esa mascota.');
+    return pet;
+  }
+
+  create(data: PetInput, photoUrl?: string) {
+    return this.pets.create({ ...data, photoUrl: photoUrl ?? null });
+  }
+
+  async update(id: number, data: PetInput, photoUrl?: string) {
+    const pet = await this.get(id);
+    return pet.update({ ...data, ...(photoUrl && { photoUrl }) });
+  }
+
+  async remove(id: number) {
+    const pet = await this.get(id);
+    if (await this.requests.countByPet(id)) {
+      throw conflict(`${pet.name} tiene solicitudes registradas y no se puede eliminar.`);
     }
+    await pet.destroy();
+  }
 
-    async getAllPets() {
-        return await this.petRepository.findAll();
-    }
-
-    async getPetById(id: number) {
-        return await this.petRepository.findById(id);
-    }
-
-    async createPet(data: any) {
-        return await this.petRepository.create(data);
-    }
-
-    async updatePet(id: number, data: any) {
-        return await this.petRepository.update(id, data);
-    }
-
-    async deletePet(id: number) {
-        return await this.petRepository.delete(id);
-    }
-
-    async getStatistics() {
-        // Ejemplo de Promise.all para concurrencia
-        const [total, available, adopted, pending] = await Promise.all([
-            this.petRepository.countAll(),
-            this.petRepository.countByStatus('available'),
-            this.petRepository.countByStatus('adopted'),
-            this.petRepository.countByStatus('pending')
-        ]);
-
-        return { total, available, adopted, pending };
-    }
+  async statistics() {
+    const counts = await this.pets.countByStatus();
+    return { ...counts, total: counts.available + counts.pending + counts.adopted };
+  }
 }

@@ -1,27 +1,40 @@
 import { Router } from 'express';
-import { login, register } from '../controllers/AuthController';
-import { getPets, getPetById, createPet, updatePet, deletePet, getStatistics } from '../controllers/PetController';
-import { getAdoptions, createAdoption, processAdoptionsBatch } from '../controllers/AdoptionController';
-import { authMiddleware } from '../middleware/auth';
-import { upload } from '../utils/fileUpload';
+import rateLimit from 'express-rate-limit';
+import * as adoptions from '../controllers/AdoptionController';
+import * as auth from '../controllers/AuthController';
+import * as pets from '../controllers/PetController';
+import { requireAdmin, requireAuth } from '../middleware/auth';
+import { apiNotFound } from '../middleware/errors';
+import { uploadPhoto } from '../middleware/upload';
 
-const router = Router();
+export function createRoutes() {
+  const router = Router();
+  const authLimit = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 20,
+    standardHeaders: true,
+    legacyHeaders: false,
+    skipSuccessfulRequests: true,
+    message: { message: 'Demasiados intentos. Espera unos minutos.' },
+  });
 
-// Auth
-router.post('/login', login);
-router.post('/register', register);
+  router.post('/register', authLimit, auth.register);
+  router.post('/login', authLimit, auth.login);
+  router.get('/me', requireAuth, auth.getProfile);
+  router.put('/me', requireAuth, auth.updateProfile);
 
-// Pets
-router.get('/pets', getPets);
-router.get('/pets/statistics', authMiddleware, getStatistics);
-router.get('/pets/:id', getPetById);
-router.post('/pets', authMiddleware, upload.single('photo'), createPet);
-router.put('/pets/:id', authMiddleware, upload.single('photo'), updatePet);
-router.delete('/pets/:id', authMiddleware, deletePet);
+  router.get('/pets', pets.listPets);
+  router.get('/pets/statistics', pets.getStatistics);
+  router.get('/pets/:id', pets.getPet);
+  router.post('/pets', requireAuth, requireAdmin, uploadPhoto, pets.createPet);
+  router.put('/pets/:id', requireAuth, requireAdmin, uploadPhoto, pets.updatePet);
+  router.delete('/pets/:id', requireAuth, requireAdmin, pets.deletePet);
 
-// Adoptions
-router.get('/adoptions', authMiddleware, getAdoptions);
-router.post('/adoptions', authMiddleware, createAdoption);
-router.put('/adoptions/batch', authMiddleware, processAdoptionsBatch);
+  router.post('/adoptions', requireAuth, adoptions.createAdoption);
+  router.get('/adoptions/mine', requireAuth, adoptions.listMyAdoptions);
+  router.get('/adoptions', requireAuth, requireAdmin, adoptions.listAdoptions);
+  router.patch('/adoptions/:id', requireAuth, requireAdmin, adoptions.decideAdoption);
 
-export default router;
+  router.use(apiNotFound);
+  return router;
+}

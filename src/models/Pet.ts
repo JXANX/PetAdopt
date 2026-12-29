@@ -1,63 +1,37 @@
-import { Model, DataTypes } from 'sequelize';
-import sequelize from '../config/database';
+import {
+  CreationOptional, DataTypes, InferAttributes, InferCreationAttributes, Model,
+} from 'sequelize';
+import { sequelize } from '../config/database';
 
-/**
- * Modelo que representa a una mascota en el sistema.
- * Define la estructura de la tabla 'pets' en PostgreSQL.
- */
-class Pet extends Model {
-    public id!: number;
-    public name!: string;
-    public species!: string;
-    public breed!: string;
-    public age!: number;
-    public description!: string;
-    public photoUrl!: string;
-    public status!: string; // Posibles: 'available' (disponible), 'adopted' (adoptado), 'pending' (en proceso)
+export const SPECIES = ['perro', 'gato', 'otro'] as const;
+export type Species = (typeof SPECIES)[number];
+export type PetStatus = 'available' | 'pending' | 'adopted';
+
+export class Pet extends Model<InferAttributes<Pet>, InferCreationAttributes<Pet>> {
+  declare id: CreationOptional<number>;
+  declare name: string;
+  declare species: Species;
+  declare breed: string | null;
+  declare age: number;
+  declare description: string | null;
+  declare photoUrl: CreationOptional<string | null>;
+  declare status: CreationOptional<PetStatus>;
 }
 
 Pet.init(
-    {
-        id: {
-            type: DataTypes.INTEGER,
-            autoIncrement: true,
-            primaryKey: true,
-        },
-        name: {
-            type: DataTypes.STRING,
-            allowNull: false,
-        },
-        species: {
-            // Usamos ENUM para restringir los tipos de animales permitidos
-            type: DataTypes.ENUM('perro', 'gato', 'otro'),
-            allowNull: false,
-        },
-        breed: {
-            type: DataTypes.STRING,
-            allowNull: true,
-        },
-        age: {
-            type: DataTypes.INTEGER,
-            allowNull: false,
-        },
-        description: {
-            type: DataTypes.TEXT,
-            allowNull: true,
-        },
-        photoUrl: {
-            type: DataTypes.STRING,
-            allowNull: true,
-        },
-        status: {
-            // El estado por defecto siempre es disponible al registrar una mascota
-            type: DataTypes.ENUM('available', 'adopted', 'pending'),
-            defaultValue: 'available',
-        },
+  {
+    id: { type: DataTypes.INTEGER, autoIncrement: true, primaryKey: true },
+    name: { type: DataTypes.STRING, allowNull: false },
+    species: { type: DataTypes.ENUM(...SPECIES), allowNull: false },
+    breed: { type: DataTypes.STRING, allowNull: true },
+    age: { type: DataTypes.INTEGER, allowNull: false },
+    description: { type: DataTypes.TEXT, allowNull: true },
+    photoUrl: { type: DataTypes.STRING, allowNull: true },
+    status: {
+      type: DataTypes.ENUM('available', 'adopted', 'pending'),
+      allowNull: false,
+      defaultValue: 'available',
     },
-    {
-        sequelize,
-        tableName: 'pets',
-    }
+  },
+  { sequelize, tableName: 'pets' },
 );
-
-export default Pet;

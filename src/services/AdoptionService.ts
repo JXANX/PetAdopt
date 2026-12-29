@@ -1,64 +1,42 @@
+import { sequelize } from '../config/database';
+import { conflict, notFound } from '../errors';
+import type { Decision } from '../models/AdoptionRequest';
 import { AdoptionRequestRepository } from '../repositories/AdoptionRequestRepository';
 import { PetRepository } from '../repositories/PetRepository';
 
-/**
- * Servicio encargado de la lógica de negocio para las adopciones.
- * Aquí validamos las reglas antes de tocar la base de datos.
- */
 export class AdoptionService {
-    private adoptionRepository: AdoptionRequestRepository;
-    private petRepository: PetRepository;
+  constructor(
+    private readonly requests = new AdoptionRequestRepository(),
+    private readonly pets = new PetRepository(),
+  ) {}
 
-    constructor() {
-        this.adoptionRepository = new AdoptionRequestRepository();
-        this.petRepository = new PetRepository();
-    }
+  listAll() {
+    return this.requests.findAll();
+  }
 
-    // Retorna todas las solicitudes existentes
-    async getAllRequests() {
-        return await this.adoptionRepository.findAll();
-    }
+  listByUser(userId: number) {
+    return this.requests.findByUser(userId);
+  }
 
-    /**
-     * Crea una solicitud de adopción verificando disponibilidad.
-     */
-    async createRequest(data: any) {
-        // Primero, verificamos que la mascota realmente exista y esté disponible
-        const pet = await this.petRepository.findById(data.petId);
+  /** Reserva la mascota y registra la solicitud, o no hace ninguna de las dos. */
+  request(userId: number, petId: number, message: string) {
+    return sequelize.transaction(async (transaction) => {
+      const reserved = await this.pets.transition(petId, 'available', 'pending', transaction);
+      if (!reserved) throw conflict('Esta mascota ya no está disponible.');
+      return this.requests.create({ userId, petId, message }, transaction);
+    });
+  }
 
-        if (!pet || pet.status !== 'available') {
-            throw new Error('Lo sentimos, esta mascota ya no está disponible para adopción.');
-        }
+  /** Una decisión es definitiva: repetirla no debe volver a mover a la mascota. */
+  decide(id: number, decision: Decision) {
+    return sequelize.transaction(async (transaction) => {
+      const request = await this.requests.findById(id, transaction);
+      if (!request) throw notFound('No encontramos esa solicitud.');
+      if (request.status !== 'pending') throw conflict('Esa solicitud ya tiene respuesta.');
 
-        // Si está libre, creamos el registro de solicitud
-        const request = await this.adoptionRepository.create(data);
-
-        // Marcamos la mascota como 'pending' para que nadie más intente adoptarla
-        // mientras el administrador revisa esta solicitud.
-        await this.petRepository.update(pet.id, { status: 'pending' });
-
-        return request;
-    }
-
-    /**
-     * Procesa un lote de solicitudes de forma asíncrona. 
-     * Este es un gran ejemplo de cómo usar Promise.all para eficiencia.
-     */
-    async processRequestsBatch(requests: { id: number, status: 'approved' | 'rejected' }[]) {
-        // Ejecutamos todas las actualizaciones en paralelo
-        return await Promise.all(requests.map(async (req) => {
-            const adoptionReq = await this.adoptionRepository.findById(req.id);
-            if (!adoptionReq) return { id: req.id, success: false, message: 'Solicitud no encontrada' };
-
-            // Actualizamos el estado de la solicitud (Aprobada/Rechazada)
-            const updated = await this.adoptionRepository.updateStatus(req.id, req.status);
-
-            // Si se aprueba, la mascota queda como 'adopted'. 
-            // Si se rechaza, la mascota vuelve a estar 'available' para otros.
-            const petStatus = req.status === 'approved' ? 'adopted' : 'available';
-            await this.petRepository.update(adoptionReq.petId, { status: petStatus });
-
-            return { id: req.id, success: true, request: updated };
-        }));
-    }
+      const petStatus = decision === 'approved' ? 'adopted' : 'available';
+      await this.pets.transition(request.petId, 'pending', petStatus, transaction);
+      return request.update({ status: decision, responseDate: new Date() }, { transaction });
+    });
+  }
 }

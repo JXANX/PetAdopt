@@ -1,36 +1,65 @@
-import { UserRepository } from '../repositories/UserRepository';
-import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
+import jwt from 'jsonwebtoken';
+import { UniqueConstraintError } from 'sequelize';
+import { env } from '../config/env';
+import { conflict, notFound, unauthorized } from '../errors';
+import { User } from '../models/User';
+import { UserRepository } from '../repositories/UserRepository';
+import type { ProfileInput, RegisterInput } from '../schemas';
+
+const HASH_ROUNDS = 10;
+// Se compara contra este hash cuando el usuario no existe, para que la respuesta
+// tarde lo mismo y no revele qué nombres están registrados.
+const UNKNOWN_USER_HASH = bcrypt.hashSync('usuario-inexistente', HASH_ROUNDS);
+
+export const hashPassword = (password: string) => bcrypt.hash(password, HASH_ROUNDS);
+
+const toPublic = ({ id, username, email, phone, role }: User) => ({ id, username, email, phone, role });
 
 export class AuthService {
-    private userRepository: UserRepository;
+  constructor(private readonly users = new UserRepository()) {}
 
-    constructor() {
-        this.userRepository = new UserRepository();
+  async register({ password, ...profile }: RegisterInput) {
+    try {
+      const user = await this.users.create({
+        ...profile,
+        role: 'user',
+        passwordHash: await hashPassword(password),
+      });
+      return this.openSession(user);
+    } catch (error) {
+      if (error instanceof UniqueConstraintError) throw conflict('Ese nombre de usuario ya está en uso.');
+      throw error;
     }
+  }
 
-    async register(data: any) {
-        // En una app real, hashear la contraseña aquí
-        return await this.userRepository.create(data);
-    }
+  async login(username: string, password: string) {
+    const user = await this.users.findByUsername(username);
+    const matches = await bcrypt.compare(password, user?.passwordHash ?? UNKNOWN_USER_HASH);
+    if (!user || !matches) throw unauthorized('El usuario o la contraseña no coinciden.');
+    return this.openSession(user);
+  }
 
-    async login(username: string, password: string) {
-        const user = await this.userRepository.findByUsername(username);
-        if (!user) {
-            throw new Error('User not found');
-        }
+  async getProfile(id: number) {
+    return toPublic(await this.findUser(id));
+  }
 
-        // Comparación simple para fines educativos (igual que el proyecto base)
-        if (password !== user.password) {
-            throw new Error('Invalid credentials');
-        }
+  async updateProfile(id: number, data: ProfileInput) {
+    const user = await this.findUser(id);
+    return toPublic(await user.update(data));
+  }
 
-        const token = jwt.sign(
-            { id: user.id, username: user.username, role: user.role },
-            process.env.JWT_SECRET as string,
-            { expiresIn: '1h' }
-        );
+  private async findUser(id: number) {
+    const user = await this.users.findById(id);
+    if (!user) throw notFound('La cuenta ya no existe.');
+    return user;
+  }
 
-        return token;
-    }
+  private openSession(user: User) {
+    const token = jwt.sign({ role: user.role }, env.JWT_SECRET, {
+      subject: String(user.id),
+      expiresIn: '2h',
+    });
+    return { token, user: toPublic(user) };
+  }
 }

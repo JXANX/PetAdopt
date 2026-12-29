@@ -1,76 +1,44 @@
-import { Model, DataTypes } from 'sequelize';
-import sequelize from '../config/database';
-import Pet from './Pet';
-import User from './User';
+import {
+  CreationOptional, DataTypes, ForeignKey, InferAttributes, InferCreationAttributes, Model,
+} from 'sequelize';
+import { sequelize } from '../config/database';
+import { Pet } from './Pet';
+import { User } from './User';
 
-/**
- * Modelo que vincula a un Usuario con una Mascota mediante una solicitud.
- * Aquí guardamos el historial y estado de cada proceso de adopción.
- */
-class AdoptionRequest extends Model {
-    public id!: number;
-    public petId!: number;
-    public userId!: number;
-    public message!: string;
-    public status!: string; // 'pending' (espera), 'approved' (aprobada), 'rejected' (rechazada)
-    public requestDate!: Date;
-    public responseDate!: Date;
+export type Decision = 'approved' | 'rejected';
+export type RequestStatus = 'pending' | Decision;
+
+export class AdoptionRequest extends Model<
+  InferAttributes<AdoptionRequest>,
+  InferCreationAttributes<AdoptionRequest>
+> {
+  declare id: CreationOptional<number>;
+  declare petId: ForeignKey<number>;
+  declare userId: ForeignKey<number>;
+  declare message: string;
+  declare status: CreationOptional<RequestStatus>;
+  declare requestDate: CreationOptional<Date>;
+  declare responseDate: CreationOptional<Date | null>;
 }
 
 AdoptionRequest.init(
-    {
-        id: {
-            type: DataTypes.INTEGER,
-            autoIncrement: true,
-            primaryKey: true,
-        },
-        petId: {
-            type: DataTypes.INTEGER,
-            references: {
-                model: Pet,
-                key: 'id',
-            },
-            allowNull: false,
-        },
-        userId: {
-            type: DataTypes.INTEGER,
-            references: {
-                model: User,
-                key: 'id',
-            },
-            allowNull: false,
-        },
-        message: {
-            type: DataTypes.TEXT,
-            allowNull: true, // El usuario puede dejar un mensaje explicando por qué quiere adoptar
-        },
-        status: {
-            type: DataTypes.ENUM('pending', 'approved', 'rejected'),
-            defaultValue: 'pending',
-        },
-        requestDate: {
-            type: DataTypes.DATE,
-            allowNull: false,
-            defaultValue: DataTypes.NOW,
-        },
-        responseDate: {
-            type: DataTypes.DATE,
-            allowNull: true, // Fecha en la que el admin dio una respuesta
-        },
+  {
+    id: { type: DataTypes.INTEGER, autoIncrement: true, primaryKey: true },
+    petId: { type: DataTypes.INTEGER, allowNull: false },
+    userId: { type: DataTypes.INTEGER, allowNull: false },
+    message: { type: DataTypes.TEXT, allowNull: false },
+    status: {
+      type: DataTypes.ENUM('pending', 'approved', 'rejected'),
+      allowNull: false,
+      defaultValue: 'pending',
     },
-    {
-        sequelize,
-        tableName: 'adoption_requests',
-    }
+    requestDate: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW },
+    responseDate: { type: DataTypes.DATE, allowNull: true },
+  },
+  { sequelize, tableName: 'adoption_requests' },
 );
 
-// Definición de Relaciones (Associations)
-// Una mascota puede tener muchas solicitudes, pero una solicitud pertenece a una mascota
-Pet.hasMany(AdoptionRequest, { foreignKey: 'petId' });
+Pet.hasMany(AdoptionRequest, { foreignKey: 'petId', onDelete: 'RESTRICT' });
 AdoptionRequest.belongsTo(Pet, { foreignKey: 'petId' });
-
-// Un usuario puede realizar muchas solicitudes
-User.hasMany(AdoptionRequest, { foreignKey: 'userId' });
+User.hasMany(AdoptionRequest, { foreignKey: 'userId', onDelete: 'RESTRICT' });
 AdoptionRequest.belongsTo(User, { foreignKey: 'userId' });
-
-export default AdoptionRequest;

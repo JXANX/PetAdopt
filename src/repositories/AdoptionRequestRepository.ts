@@ -1,46 +1,35 @@
-import AdoptionRequest from '../models/AdoptionRequest';
-import Pet from '../models/Pet';
-import User from '../models/User';
+import { CreationAttributes, Transaction } from 'sequelize';
+import { AdoptionRequest } from '../models/AdoptionRequest';
+import { Pet } from '../models/Pet';
+import { User } from '../models/User';
+
+const petSummary = { model: Pet, attributes: ['id', 'name', 'species', 'breed', 'photoUrl', 'status'] };
 
 export class AdoptionRequestRepository {
-    async findAll() {
-        return await AdoptionRequest.findAll({
-            include: [
-                { model: Pet, attributes: ['name', 'species'] },
-                { model: User, attributes: ['username', 'email'] }
-            ]
-        });
-    }
+  findAll() {
+    return AdoptionRequest.findAll({
+      include: [petSummary, { model: User, attributes: ['username', 'email', 'phone'] }],
+      order: [['requestDate', 'DESC']],
+    });
+  }
 
-    async findById(id: number) {
-        return await AdoptionRequest.findByPk(id);
-    }
+  findByUser(userId: number) {
+    return AdoptionRequest.findAll({
+      where: { userId },
+      include: [petSummary],
+      order: [['requestDate', 'DESC']],
+    });
+  }
 
-    async findByUserId(userId: number) {
-        return await AdoptionRequest.findAll({
-            where: { userId },
-            include: [{ model: Pet, attributes: ['name', 'species'] }]
-        });
-    }
+  findById(id: number, transaction: Transaction) {
+    return AdoptionRequest.findByPk(id, { transaction, lock: transaction.LOCK.UPDATE });
+  }
 
-    async findByPetId(petId: number) {
-        return await AdoptionRequest.findAll({
-            where: { petId },
-            include: [{ model: User, attributes: ['username'] }]
-        });
-    }
+  countByPet(petId: number) {
+    return AdoptionRequest.count({ where: { petId } });
+  }
 
-    async create(data: any) {
-        return await AdoptionRequest.create(data);
-    }
-
-    async updateStatus(id: number, status: string) {
-        const request = await this.findById(id);
-        if (request) {
-            request.status = status;
-            request.responseDate = new Date();
-            return await request.save();
-        }
-        return null;
-    }
+  create(data: CreationAttributes<AdoptionRequest>, transaction: Transaction) {
+    return AdoptionRequest.create(data, { transaction });
+  }
 }

@@ -1,44 +1,44 @@
-import Pet from '../models/Pet';
+import { CreationAttributes, Transaction, WhereOptions } from 'sequelize';
+import { Pet, PetStatus, Species } from '../models/Pet';
+
+export interface PetFilters {
+  species?: Species;
+  status?: PetStatus;
+}
 
 export class PetRepository {
-    async findAll() {
-        return await Pet.findAll();
-    }
+  findAll({ species, status }: PetFilters = {}) {
+    const where: WhereOptions<Pet> = {
+      ...(species && { species }),
+      ...(status && { status }),
+    };
+    return Pet.findAll({ where, order: [['id', 'ASC']] });
+  }
 
-    async findById(id: number) {
-        return await Pet.findByPk(id);
-    }
+  findById(id: number) {
+    return Pet.findByPk(id);
+  }
 
-    async create(pet: any) {
-        return await Pet.create(pet);
-    }
+  create(data: CreationAttributes<Pet>) {
+    return Pet.create(data);
+  }
 
-    async update(id: number, data: any) {
-        const pet = await this.findById(id);
-        if (pet) {
-            return await pet.update(data);
-        }
-        return null;
-    }
+  /**
+   * Cambia el estado solo si la mascota sigue en `from`. La condición viaja en el
+   * UPDATE, así que de dos peticiones simultáneas únicamente una lo consigue.
+   */
+  async transition(id: number, from: PetStatus, to: PetStatus, transaction: Transaction) {
+    const [changed] = await Pet.update(
+      { status: to },
+      { where: { id, status: from }, transaction },
+    );
+    return changed === 1;
+  }
 
-    async delete(id: number) {
-        const pet = await this.findById(id);
-        if (pet) {
-            await pet.destroy();
-            return true;
-        }
-        return false;
-    }
-
-    async findByStatus(status: string) {
-        return await Pet.findAll({ where: { status } });
-    }
-
-    async countByStatus(status: string) {
-        return await Pet.count({ where: { status } });
-    }
-
-    async countAll() {
-        return await Pet.count();
-    }
+  async countByStatus(): Promise<Record<PetStatus, number>> {
+    const rows = await Pet.count({ group: ['status'] });
+    const counts = { available: 0, pending: 0, adopted: 0 };
+    for (const row of rows) counts[row.status as PetStatus] = Number(row.count);
+    return counts;
+  }
 }

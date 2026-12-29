@@ -1,69 +1,34 @@
-import { Request, Response } from 'express';
+import type { Request } from 'express';
+import { idParam, petFiltersSchema, petSchema } from '../schemas';
 import { PetService } from '../services/PetService';
+import { asyncHandler } from './asyncHandler';
 
-const petService = new PetService();
+const pets = new PetService();
 
-export const getPets = async (req: Request, res: Response) => {
-    try {
-        const pets = await petService.getAllPets();
-        res.json(pets);
-    } catch (error: any) {
-        res.status(500).json({ message: error.message });
-    }
-};
+const petId = (req: Request) => idParam.parse(req.params).id;
+const photoUrl = (req: Request) => (req.file ? `/uploads/${req.file.filename}` : undefined);
 
-export const getPetById = async (req: Request, res: Response) => {
-    try {
-        const pet = await petService.getPetById(parseInt(req.params.id));
-        if (!pet) return res.status(404).json({ message: 'Mascota no encontrada' });
-        res.json(pet);
-    } catch (error: any) {
-        res.status(500).json({ message: error.message });
-    }
-};
+export const listPets = asyncHandler(async (req, res) => {
+  res.json(await pets.list(petFiltersSchema.parse(req.query)));
+});
 
-export const createPet = async (req: Request, res: Response) => {
-    try {
-        const data = req.body;
-        if (req.file) {
-            data.photoUrl = `/uploads/${req.file.filename}`;
-        }
-        if (data.age) data.age = parseInt(data.age);
+export const getPet = asyncHandler(async (req, res) => {
+  res.json(await pets.get(petId(req)));
+});
 
-        const pet = await petService.createPet(data);
-        res.status(201).json(pet);
-    } catch (error: any) {
-        res.status(500).json({ message: error.message });
-    }
-};
+export const createPet = asyncHandler(async (req, res) => {
+  res.status(201).json(await pets.create(petSchema.parse(req.body), photoUrl(req)));
+});
 
-export const updatePet = async (req: Request, res: Response) => {
-    try {
-        const data = req.body;
-        if (req.file) {
-            data.photoUrl = `/uploads/${req.file.filename}`;
-        }
-        const pet = await petService.updatePet(parseInt(req.params.id), data);
-        res.json(pet);
-    } catch (error: any) {
-        res.status(500).json({ message: error.message });
-    }
-};
+export const updatePet = asyncHandler(async (req, res) => {
+  res.json(await pets.update(petId(req), petSchema.parse(req.body), photoUrl(req)));
+});
 
-export const deletePet = async (req: Request, res: Response) => {
-    try {
-        await petService.deletePet(parseInt(req.params.id));
-        res.status(204).send();
-    } catch (error: any) {
-        res.status(500).json({ message: error.message });
-    }
-};
+export const deletePet = asyncHandler(async (req, res) => {
+  await pets.remove(petId(req));
+  res.status(204).end();
+});
 
-export const getStatistics = async (req: Request, res: Response) => {
-    try {
-        const stats = await petService.getStatistics();
-        res.json(stats);
-    } catch (error: any) {
-        res.status(500).json({ message: error.message });
-    }
-};
+export const getStatistics = asyncHandler(async (_req, res) => {
+  res.json(await pets.statistics());
+});

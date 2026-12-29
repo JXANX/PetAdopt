@@ -1,23 +1,22 @@
-import { Request, Response } from 'express';
+import { loginSchema, profileSchema, registerSchema } from '../schemas';
 import { AuthService } from '../services/AuthService';
+import { asyncHandler } from './asyncHandler';
 
-const authService = new AuthService();
+const auth = new AuthService();
 
-export const register = async (req: Request, res: Response) => {
-    try {
-        const user = await authService.register(req.body);
-        res.status(201).json(user);
-    } catch (error: any) {
-        res.status(400).json({ message: error.message });
-    }
-};
+export const register = asyncHandler(async (req, res) => {
+  res.status(201).json(await auth.register(registerSchema.parse(req.body)));
+});
 
-export const login = async (req: Request, res: Response) => {
-    try {
-        const { username, password } = req.body;
-        const token = await authService.login(username, password);
-        res.json({ token });
-    } catch (error: any) {
-        res.status(401).json({ message: error.message });
-    }
-};
+export const login = asyncHandler(async (req, res) => {
+  const { username, password } = loginSchema.parse(req.body);
+  res.json(await auth.login(username, password));
+});
+
+export const getProfile = asyncHandler(async (req, res) => {
+  res.json(await auth.getProfile(req.user.id));
+});
+
+export const updateProfile = asyncHandler(async (req, res) => {
+  res.json(await auth.updateProfile(req.user.id, profileSchema.parse(req.body)));
+});
